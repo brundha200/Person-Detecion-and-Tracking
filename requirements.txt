@@ -1,0 +1,44 @@
+# ═══════════════════════════════════════════════════════════════
+#  Targeted Entrance Monitoring System - Requirements
+#  Install with: pip install -r requirements.txt
+# ═══════════════════════════════════════════════════════════════
+
+# ── Core ML / Detection ──────────────────────────────────────────
+ultralytics>=8.0.0          # YOLOv8 person detection + ByteTrack
+torch>=2.0.0                # PyTorch (GPU via CUDA)
+torchvision>=0.15.0
+
+# ── Face Recognition ─────────────────────────────────────────────
+insightface>=0.7.3          # ArcFace face recognition (buffalo_l model)
+onnxruntime-gpu>=1.16.0     # GPU-accelerated ONNX runtime for InsightFace
+
+# ── Computer Vision ──────────────────────────────────────────────
+opencv-python-headless>=4.8.0  # OpenCV (headless = no GUI, for service)
+numpy>=1.24.0
+
+# ── Utilities ────────────────────────────────────────────────────
+PyYAML>=6.0                 # YAML config file parsing
+scipy>=1.10.0               # Scientific computing (cosine similarity, etc.)
+
+# ── Windows Service (Optional) ───────────────────────────────────
+# Uncomment to enable running as a Windows Service:
+# pywin32>=306
+
+# ═══════════════════════════════════════════════════════════════
+# GPU Setup Notes:
+#
+# 1. Install NVIDIA CUDA Toolkit (12.x recommended):
+#    https://developer.nvidia.com/cuda-downloads
+#
+# 2. Install cuDNN:
+#    https://developer.nvidia.com/cudnn
+#
+# 3. Install PyTorch with CUDA support:
+#    pip install torch torchvision --index-url https://download.pytorch.org/whl/cu121
+#
+# 4. Install onnxruntime-gpu (for InsightFace):
+#    pip install onnxruntime-gpu
+#
+# 5. Verify GPU is detected:
+#    python -c "import torch; print(torch.cuda.is_available())"
+# ═══════════════════════════════════════════════════════════════

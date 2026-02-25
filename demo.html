@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TEMS — Targeted Entrance Monitoring System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@300;400;500;600;700&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #040810;
+    --panel:    #060d1a;
+    --border:   #0d2540;
+    --accent:   #00e5ff;
+    --green:    #00ff88;
+    --red:      #ff2d55;
+    --yellow:   #ffd60a;
+    --dim:      #1a3a5c;
+    --text:     #c8e0f0;
+    --muted:    #4a6a8a;
+    --grid:     rgba(0,229,255,0.04);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ── SCANLINE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.15) 2px,
+      rgba(0,0,0,0.15) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* ── GRID BACKGROUND ── */
+  .grid-bg {
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  /* ── LAYOUT ── */
+  .shell {
+    position: relative;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 12px;
+    min-height: 100vh;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-size: 20px;
+    font-weight: 900;
+    color: var(--accent);
+    text-shadow: 0 0 20px rgba(0,229,255,0.5);
+    letter-spacing: 3px;
+  }
+
+  .logo span { color: var(--muted); font-weight: 400; font-size: 11px; letter-spacing: 2px; display: block; margin-top: 2px; }
+
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+  }
+
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid;
+    font-size: 10px;
+    letter-spacing: 1px;
+  }
+
+  .status-pill.online { border-color: var(--green); color: var(--green); }
+  .status-pill.gpu    { border-color: var(--accent); color: var(--accent); }
+  .status-pill .dot   { width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.4s infinite; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  /* ── MAIN GRID ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto 1fr;
+    gap: 12px;
+  }
+
+  /* ── PANEL ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,229,255,0.03);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .panel-header .badge {
+    background: var(--dim);
+    color: var(--accent);
+    padding: 2px 8px;
+    font-size: 9px;
+    letter-spacing: 1px;
+  }
+
+  /* ── CAMERA VIEW ── */
+  .camera-panel {
+    grid-row: 1 / 3;
+    position: relative;
+  }
+
+  canvas#cam {
+    width: 100%;
+    height: 480px;
+    display: block;
+    background: #000;
+  }
+
+  .cam-overlay {
+    position: absolute;
+    top: 40px; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-color: var(--accent);
+    border-style: solid;
+    opacity: 0.6;
+  }
+  .corner.tl { top: 8px; left: 8px;  border-width: 2px 0 0 2px; }
+  .corner.tr { top: 8px; right: 8px; border-width: 2px 2px 0 0; }
+  .corner.bl { bottom: 8px; left: 8px;  border-width: 0 0 2px 2px; }
+  .corner.br { bottom: 8px; right: 8px; border-width: 0 2px 2px 0; }
+
+  /* ── SIDE PANELS ── */
+  .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ── TARGET IDENTITY CARD ── */
+  .id-card {
+    padding: 16px;
+  }
+
+  .id-photo {
+    width: 70px; height: 70px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    background: var(--dim);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    margin: 0 auto 12px;
+    position: relative;
+    box-shadow: 0 0 20px rgba(0,229,255,0.2);
+  }
+
+  .id-photo::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,229,255,0.2);
+    animation: spin 8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .id-name {
+    text-align: center;
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+
+  .id-sub {
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    letter-spacing: 1px;
+  }
+
+  .id-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  .stat-box {
+    background: rgba(0,229,255,0.04);
+    border: 1px solid var(--border);
+    padding: 8px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--green);
+  }
+
+  .stat-lbl {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  /* ── CONFIDENCE METER ── */
+  .conf-meter {
+    margin-top: 12px;
+  }
+
+  .conf-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--muted);
+    font-family: 'Share Tech Mono', monospace;
+    margin-bottom: 4px;
+  }
+
+  .conf-bar-bg {
+    height: 6px;
+    background: var(--dim);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .conf-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--green));
+    width: 0%;
+    transition: width 0.5s ease;
+    box-shadow: 0 0 8px rgba(0,229,255,0.5);
+  }
+
+  /* ── LOG PANEL ── */
+  .log-list {
+    padding: 8px;
+    max-height: 200px;
+    overflow-y: auto;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+  }
+
+  .log-list::-webkit-scrollbar { width: 3px; }
+  .log-list::-webkit-scrollbar-track { background: transparent; }
+  .log-list::-webkit-scrollbar-thumb { background: var(--dim); }
+
+  .log-entry {
+    display: grid;
+    grid-template-columns: 70px 1fr;
+    gap: 8px;
+    padding: 5px 4px;
+    border-bottom: 1px solid rgba(13,37,64,0.5);
+    animation: fadeIn 0.4s ease;
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateX(-8px); } to { opacity: 1; transform: none; } }
+
+  .log-time { color: var(--muted); }
+  .log-msg.entry    { color: var(--green); }
+  .log-msg.detect   { color: var(--accent); }
+  .log-msg.system   { color: var(--muted); }
+  .log-msg.warn     { color: var(--yellow); }
+
+  /* ── BOTTOM BAR ── */
+  .bottom-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    grid-column: 1 / -1;
+  }
+
+  .metric-chip {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .chip-icon {
+    font-size: 20px;
+    opacity: 0.7;
+  }
+
+  .chip-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+
+  .chip-lbl {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* ── ALERT FLASH ── */
+  .alert-flash {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,255,136,0.06);
+    border: 2px solid var(--green);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.1s;
+    z-index: 10;
+  }
+
+  .alert-flash.show { opacity: 1; animation: flashAnim 1.2s forwards; }
+
+  @keyframes flashAnim {
+    0%   { opacity: 1; }
+    40%  { opacity: 0.8; }
+    100% { opacity: 0; }
+  }
+
+  /* ── ENTRY NOTIFICATION ── */
+  .entry-notif {
+    position: fixed;
+    top: 20px; left: 50%;
+    transform: translateX(-50%) translateY(-80px);
+    background: var(--green);
+    color: #000;
+    font-family: 'Orbitron', monospace;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 12px 28px;
+    letter-spacing: 2px;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 1000;
+  }
+
+  .entry-notif.show { transform: translateX(-50%) translateY(0); }
+
+  /* ── SIMULATION CONTROLS ── */
+  .controls {
+    display: flex;
+    gap: 10px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    padding: 6px 16px;
+    border: 1px solid;
+    background: transparent;
+    cursor: pointer;
+    text-transform: uppercase;
+    transition: all 0.2s;
+  }
+
+  button.primary  { border-color: var(--green); color: var(--green); }
+  button.primary:hover  { background: rgba(0,255,136,0.12); }
+  button.secondary { border-color: var(--accent); color: var(--accent); }
+  button.secondary:hover { background: rgba(0,229,255,0.08); }
+  button.danger   { border-color: var(--red); color: var(--red); }
+  button.danger:hover { background: rgba(255,45,85,0.1); }
+
+  .ctrl-label { color: var(--muted); font-size: 10px; letter-spacing: 1px; font-family: 'Share Tech Mono', monospace; }
+
+  /* ── DETECTION BOXES ── */
+  .detection-label {
+    position: absolute;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    padding: 2px 6px;
+    pointer-events: none;
+  }
+
+  /* ── ARCHITECTURE DIAGRAM SECTION ── */
+  .arch-section {
+    padding: 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    margin-top: 12px;
+  }
+
+  .arch-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 3px;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+
+  .pipeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+  }
+
+  .pipe-node {
+    background: rgba(0,229,255,0.05);
+    border: 1px solid var(--dim);
+    padding: 12px 16px;
+    text-align: center;
+    min-width: 110px;
+    position: relative;
+  }
+
+  .pipe-node.active { border-color: var(--accent); }
+  .pipe-node.gpu    { border-color: var(--green); }
+
+  .pipe-icon { font-size: 20px; margin-bottom: 4px; }
+  .pipe-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 9px;
+    color: var(--accent);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .pipe-tech { font-size: 9px; color: var(--muted); margin-top: 2px; }
+
+  .pipe-arrow {
+    color: var(--dim);
+    font-size: 18px;
+    padding: 0 4px;
+    flex-shrink: 0;
+  }
+
+  /* ── PULSING GPU BADGE ── */
+  .gpu-badge {
+    position: absolute;
+    top: -8px; right: -8px;
+    background: var(--green);
+    color: #000;
+    font-family: 'Orbitron', monospace;
+    font-size: 7px;
+    font-weight: 900;
+    padding: 2px 5px;
+    letter-spacing: 1px;
+    animation: pulseBg 2s infinite;
+  }
+
+  @keyframes pulseBg {
+    0%,100% { box-shadow: 0 0 4px rgba(0,255,136,0.5); }
+    50%     { box-shadow: 0 0 12px rgba(0,255,136,0.9); }
+  }
+
+  /* ── FILE TREE ── */
+  .file-tree {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    padding: 16px;
+    line-height: 1.9;
+    color: var(--text);
+  }
+
+  .file-tree .dir  { color: var(--accent); }
+  .file-tree .file { color: var(--text); }
+  .file-tree .desc { color: var(--muted); font-size: 10px; }
+  .file-tree .gpu-file { color: var(--green); }
+</style>
+</head>
+<body>
+
+<div class="grid-bg"></div>
+
+<div class="entry-notif" id="entryNotif">🚪 ENTRY DETECTED</div>
+
+<div class="shell">
+
+  <!-- HEADER -->
+  <header>
+    <div>
+      <div class="logo">T·E·M·S<span>TARGETED ENTRANCE MONITORING SYSTEM v1.0</span></div>
+    </div>
+    <div class="status-bar">
+      <div class="status-pill gpu"><span class="dot"></span>GPU RTX 3060 ACTIVE</div>
+      <div class="status-pill online"><span class="dot"></span>RTSP CONNECTED</div>
+      <div id="clock" style="font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--muted)">00:00:00</div>
+    </div>
+  </header>
+
+  <!-- MAIN GRID -->
+  <div class="main-grid">
+
+    <!-- CAMERA FEED (simulated) -->
+    <div class="panel camera-panel">
+      <div class="panel-header">
+        ENTRANCE CAM-01 — LIVE FEED
+        <span class="badge">1920×1080 @ 25FPS</span>
+      </div>
+      <canvas id="cam" width="1280" height="480"></canvas>
+      <div class="cam-overlay">
+        <div class="corner tl"></div>
+        <div class="corner tr"></div>
+        <div class="corner bl"></div>
+        <div class="corner br"></div>
+      </div>
+      <div class="alert-flash" id="alertFlash"></div>
+
+      <div class="controls">
+        <span class="ctrl-label">SIMULATE:</span>
+        <button class="primary" onclick="spawnTarget()">SPAWN TARGET EMPLOYEE</button>
+        <button class="secondary" onclick="spawnRandom()">ADD RANDOM PERSON</button>
+        <button class="danger" onclick="clearAll()">CLEAR SCENE</button>
+        <button class="secondary" onclick="togglePause()" id="pauseBtn">⏸ PAUSE</button>
+        <span class="ctrl-label" style="margin-left:auto">CLICK CANVAS TO SPAWN PERSON</span>
+      </div>
+    </div>
+
+    <!-- RIGHT COLUMN -->
+    <div class="right-col">
+
+      <!-- TARGET ID CARD -->
+      <div class="panel">
+        <div class="panel-header">TARGET PROFILE <span class="badge">LOCKED</span></div>
+        <div class="id-card">
+          <div class="id-photo">👤</div>
+          <div class="id-name">JOHN DOE</div>
+          <div class="id-sub">EMP-001 · SENIOR ENGINEER</div>
+
+          <div class="id-stats">
+            <div class="stat-box">
+              <div class="stat-val" id="entryCount">0</div>
+              <div class="stat-lbl">Entries Today</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="trackStatus" style="font-size:11px;color:var(--muted)">—</div>
+              <div class="stat-lbl">Track Status</div>
+            </div>
+          </div>
+
+          <div class="conf-meter">
+            <div class="conf-label">
+              <span>FACE MATCH CONFIDENCE</span>
+              <span id="confPct">0%</span>
+            </div>
+            <div class="conf-bar-bg">
+              <div class="conf-bar-fill" id="confBar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EVENT LOG -->
+      <div class="panel" style="flex:1">
+        <div class="panel-header">SYSTEM LOG <span class="badge" id="logCount">0 EVENTS</span></div>
+        <div class="log-list" id="logList"></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM METRICS (span full width) -->
+    <div class="bottom-bar">
+      <div class="metric-chip">
+        <div class="chip-icon">⚡</div>
+        <div>
+          <div class="chip-val" id="fpsVal">0</div>
+          <div class="chip-lbl">Process FPS</div>
+        </div>
+      </div>
+      <div class="metric-chip">
+        <div class="chip-icon">👁</div>
+        <div>
+          <div class="chip-val" id="trackCount">0</div>
+          <div class="chip-lbl">Active Tracks</div>
+        </div>
+      </div>
+      <div class="metric-chip">
+        <div class="chip-icon">🎯</div>
+        <div>
+          <div class="chip-val" id="detections">0</div>
+          <div class="chip-lbl">Detections</div>
+        </div>
+      </div>
+      <div class="metric-chip">
+        <div class="chip-icon">🖥</div>
+        <div>
+          <div class="chip-val" id="gpuVal">0%</div>
+          <div class="chip-lbl">GPU Util</div>
+        </div>
+      </div>
+      <div class="metric-chip">
+        <div class="chip-icon">🕐</div>
+        <div>
+          <div class="chip-val" id="lastEntry">—</div>
+          <div class="chip-lbl">Last Entry</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end main-grid -->
+
+  <!-- ARCHITECTURE DIAGRAM -->
+  <div class="arch-section">
+    <div class="arch-title">◈ SYSTEM ARCHITECTURE PIPELINE ◈</div>
+    <div class="pipeline">
+      <div class="pipe-node active">
+        <div class="pipe-icon">📹</div>
+        <div class="pipe-name">RTSP Camera</div>
+        <div class="pipe-tech">OpenCV FFmpeg</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-node gpu">
+        <div class="gpu-badge">GPU</div>
+        <div class="pipe-icon">🔍</div>
+        <div class="pipe-name">YOLOv8 Detect</div>
+        <div class="pipe-tech">Person class only</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-node gpu">
+        <div class="gpu-badge">GPU</div>
+        <div class="pipe-icon">🎯</div>
+        <div class="pipe-name">ByteTrack</div>
+        <div class="pipe-tech">Multi-obj tracker</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-node gpu">
+        <div class="gpu-badge">GPU</div>
+        <div class="pipe-icon">🧠</div>
+        <div class="pipe-name">InsightFace</div>
+        <div class="pipe-tech">ArcFace buffalo_l</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-node active">
+        <div class="pipe-icon">⊥</div>
+        <div class="pipe-name">Tripwire</div>
+        <div class="pipe-tech">Entry detection</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div class="pipe-node active">
+        <div class="pipe-icon">📝</div>
+        <div class="pipe-name">CSV Logger</div>
+        <div class="pipe-tech">Persistent log</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FILE STRUCTURE -->
+  <div class="arch-section">
+    <div class="arch-title">◈ PROJECT FILE STRUCTURE ◈</div>
+    <div class="file-tree">
+<span class="dir">entrance_monitor/</span><br>
+├── <span class="file">main.py</span>                    <span class="desc">← Entry point: --run / --enroll / --test-camera</span><br>
+├── <span class="file">setup.bat</span>                  <span class="desc">← One-click Windows installer</span><br>
+├── <span class="file">START_MONITOR.bat</span>          <span class="desc">← Start the service</span><br>
+├── <span class="file">ENROLL_EMPLOYEE.bat</span>        <span class="desc">← Enroll employee interactively</span><br>
+├── <span class="file">requirements.txt</span>           <span class="desc">← All Python dependencies</span><br>
+│<br>
+├── <span class="dir">config/</span><br>
+│   ├── <span class="file">settings.yaml</span>          <span class="desc">← Camera URL, employee name, thresholds</span><br>
+│   └── <span class="file">settings.py</span>            <span class="desc">← Settings class with validation</span><br>
+│<br>
+├── <span class="dir">core/</span><br>
+│   ├── <span class="file">monitor_service.py</span>     <span class="desc">← Main orchestration loop</span><br>
+│   ├── <span class="file">camera_reader.py</span>       <span class="desc">← RTSP reader with auto-reconnect</span><br>
+│   ├── <span class="gpu-file">person_detector.py</span>    <span class="desc">← YOLOv8 person detection [GPU]</span><br>
+│   ├── <span class="gpu-file">face_recognizer.py</span>    <span class="desc">← InsightFace ArcFace [GPU]</span><br>
+│   ├── <span class="gpu-file">tracker.py</span>            <span class="desc">← ByteTrack multi-object tracker [GPU]</span><br>
+│   ├── <span class="file">entry_detector.py</span>     <span class="desc">← Virtual tripwire line crossing</span><br>
+│   └── <span class="file">enrollment.py</span>         <span class="desc">← Enroll employee from photos</span><br>
+│<br>
+├── <span class="dir">utils/</span><br>
+│   ├── <span class="file">entry_logger.py</span>        <span class="desc">← CSV entry event logging</span><br>
+│   ├── <span class="file">logger.py</span>              <span class="desc">← Color console + rotating file logger</span><br>
+│   └── <span class="file">camera_test.py</span>         <span class="desc">← Camera connection diagnostic</span><br>
+│<br>
+├── <span class="dir">scripts/</span><br>
+│   └── <span class="file">windows_service.py</span>    <span class="desc">← Install/run as Windows Service</span><br>
+│<br>
+├── <span class="dir">enrolled_faces/</span>             <span class="desc">← Stores .npy face embeddings (auto-created)</span><br>
+├── <span class="dir">logs/</span>                       <span class="desc">← entrance_monitor.log + entry_events.csv</span><br>
+└── <span class="dir">models/</span>                     <span class="desc">← Downloaded YOLOv8/InsightFace models</span><br>
+    </div>
+  </div>
+
+</div><!-- end shell -->
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// CANVAS SIMULATION ENGINE
+// ═══════════════════════════════════════════════════════════════
+
+const canvas = document.getElementById('cam');
+const ctx    = canvas.getContext('2d');
+
+const W = canvas.width;
+const H = canvas.height;
+const ENTRY_Y = H * 0.55;  // virtual tripwire
+
+let persons      = [];
+let entryCount   = 0;
+let frameCount   = 0;
+let lastFpsTime  = Date.now();
+let logEvents    = [];
+let paused       = false;
+let targetTracked = false;
+let lastEntryTime = 0;
+let simGpu       = 65;
+
+// ── Person class ────────────────────────────────────────────────
+class Person {
+  constructor(x, y, isTarget = false) {
+    this.id       = Math.floor(Math.random() * 9000) + 1000;
+    this.x        = x;
+    this.y        = y;
+    this.isTarget = isTarget;
+    this.speed    = (Math.random() * 0.8 + 0.4) * (isTarget ? 1.1 : 1);
+    this.dx       = (Math.random() - 0.5) * 0.3;
+    this.w        = 40 + Math.random() * 20;
+    this.h        = 80 + Math.random() * 30;
+    this.color    = isTarget ? '#00e5ff' : `hsl(${Math.random()*360},40%,60%)`;
+    this.crossed  = false;
+    this.faceConf = isTarget ? (0.72 + Math.random() * 0.2) : (Math.random() * 0.3);
+    this.prevY    = y;
+    this.alpha    = 0;  // fade in
+    this.trackFrames = 0;
+    this.active   = true;
+  }
+
+  update() {
+    this.prevY  = this.y;
+    this.y     += this.speed;
+    this.x     += this.dx + Math.sin(this.y * 0.02) * 0.3;
+    this.x      = Math.max(this.w/2, Math.min(W - this.w/2, this.x));
+    this.alpha  = Math.min(1, this.alpha + 0.05);
+    this.trackFrames++;
+
+    // Check tripwire crossing
+    if (!this.crossed && this.prevY < ENTRY_Y && this.y >= ENTRY_Y) {
+      this.crossed = true;
+      if (this.isTarget) triggerEntry(this);
+    }
+
+    // Remove when off screen
+    if (this.y > H + 50) this.active = false;
+  }
+
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+
+    const cx = this.x;
+    const ty = this.y - this.h;
+
+    // Bounding box
+    const bw = 1.5;
+    ctx.strokeStyle = this.isTarget ? '#00e5ff' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth   = bw;
+    ctx.strokeRect(cx - this.w/2, ty, this.w, this.h);
+
+    // Corner brackets for target
+    if (this.isTarget) {
+      const s = 12;
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth   = 2;
+      // TL
+      ctx.beginPath(); ctx.moveTo(cx - this.w/2, ty + s); ctx.lineTo(cx - this.w/2, ty); ctx.lineTo(cx - this.w/2 + s, ty); ctx.stroke();
+      // TR
+      ctx.beginPath(); ctx.moveTo(cx + this.w/2 - s, ty); ctx.lineTo(cx + this.w/2, ty); ctx.lineTo(cx + this.w/2, ty + s); ctx.stroke();
+      // BL
+      ctx.beginPath(); ctx.moveTo(cx - this.w/2, this.y - s); ctx.lineTo(cx - this.w/2, this.y); ctx.lineTo(cx - this.w/2 + s, this.y); ctx.stroke();
+      // BR
+      ctx.beginPath(); ctx.moveTo(cx + this.w/2 - s, this.y); ctx.lineTo(cx + this.w/2, this.y); ctx.lineTo(cx + this.w/2, this.y - s); ctx.stroke();
+
+      // Scanning animation
+      const scanY = ty + (this.y - ty) * ((frameCount * 3 % 100) / 100);
+      ctx.strokeStyle = 'rgba(0,229,255,0.3)';
+      ctx.lineWidth   = 1;
+      ctx.beginPath(); ctx.moveTo(cx - this.w/2, scanY); ctx.lineTo(cx + this.w/2, scanY); ctx.stroke();
+    }
+
+    // Person silhouette
+    // Head
+    ctx.fillStyle = this.isTarget ? 'rgba(0,229,255,0.15)' : 'rgba(255,255,255,0.08)';
+    ctx.fillRect(cx - this.w/2, ty, this.w, this.h);
+
+    // Head circle
+    ctx.beginPath();
+    ctx.arc(cx, ty + 16, 10, 0, Math.PI * 2);
+    ctx.fillStyle = this.isTarget ? 'rgba(0,229,255,0.5)' : 'rgba(180,180,200,0.3)';
+    ctx.fill();
+
+    // Face grid if target
+    if (this.isTarget && this.trackFrames > 5) {
+      ctx.strokeStyle = 'rgba(0,229,255,0.6)';
+      ctx.lineWidth   = 0.5;
+      for (let i = 0; i < 3; i++) {
+        ctx.beginPath();
+        ctx.arc(cx, ty + 16, 6 + i * 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+
+    // Track ID label
+    const label = this.isTarget ? `★ ID:${this.id} [TARGET]` : `ID:${this.id}`;
+    ctx.fillStyle    = this.isTarget ? '#00e5ff' : 'rgba(255,255,255,0.5)';
+    ctx.font         = this.isTarget ? 'bold 10px "Share Tech Mono"' : '9px "Share Tech Mono"';
+    ctx.fillText(label, cx - this.w/2, ty - 4);
+
+    // Confidence for target
+    if (this.isTarget) {
+      const pct = Math.min(1, this.faceConf + this.trackFrames * 0.003);
+      const barW = this.w;
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(cx - this.w/2, this.y + 4, barW, 4);
+      ctx.fillStyle = pct > 0.6 ? '#00ff88' : '#ffd60a';
+      ctx.fillRect(cx - this.w/2, this.y + 4, barW * pct, 4);
+    }
+
+    ctx.restore();
+  }
+}
+
+// ── Render ───────────────────────────────────────────────────────
+function render() {
+  // Background with slight fade for motion trail
+  ctx.fillStyle = 'rgba(4,8,16,0.85)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle grid
+  ctx.strokeStyle = 'rgba(13,37,64,0.4)';
+  ctx.lineWidth   = 0.5;
+  for (let x = 0; x < W; x += 60) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 60) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  // ── Entry line (tripwire) ───────────────────────────────────
+  ctx.save();
+  const pulse = Math.sin(Date.now() * 0.004) * 0.3 + 0.7;
+  ctx.strokeStyle = `rgba(255,210,10,${pulse})`;
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([12, 6]);
+  ctx.beginPath();
+  ctx.moveTo(0, ENTRY_Y);
+  ctx.lineTo(W, ENTRY_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = `rgba(255,210,10,${pulse})`;
+  ctx.font      = '10px "Share Tech Mono"';
+  ctx.fillText('◀ ENTRY LINE ▶', W/2 - 50, ENTRY_Y - 5);
+  ctx.fillText('INSIDE', 10, ENTRY_Y + 14);
+  ctx.fillText('OUTSIDE', 10, ENTRY_Y - 10);
+  ctx.restore();
+
+  // Draw persons
+  persons.forEach(p => p.draw());
+
+  // Frame counter
+  ctx.fillStyle = 'rgba(74,106,138,0.8)';
+  ctx.font      = '9px "Share Tech Mono"';
+  ctx.fillText(`FRAME: ${String(frameCount).padStart(6,'0')}`, 8, H - 8);
+  ctx.fillText(`PERSONS: ${persons.length}`, W - 120, H - 8);
+}
+
+// ── Simulation loop ──────────────────────────────────────────────
+function loop() {
+  if (!paused) {
+    frameCount++;
+
+    // Update all persons
+    persons.forEach(p => p.update());
+    persons = persons.filter(p => p.active);
+
+    // Update target tracking status
+    const tgt = persons.find(p => p.isTarget);
+    targetTracked = !!tgt;
+
+    if (tgt) {
+      const conf = Math.min(1, tgt.faceConf + tgt.trackFrames * 0.003);
+      document.getElementById('confBar').style.width = (conf * 100) + '%';
+      document.getElementById('confPct').textContent = Math.round(conf * 100) + '%';
+      document.getElementById('trackStatus').textContent = 'LOCKED';
+      document.getElementById('trackStatus').style.color = 'var(--green)';
+    } else {
+      document.getElementById('confBar').style.width = '0%';
+      document.getElementById('confPct').textContent = '0%';
+      document.getElementById('trackStatus').textContent = '—';
+      document.getElementById('trackStatus').style.color = 'var(--muted)';
+    }
+
+    // Update metrics
+    if (frameCount % 30 === 0) {
+      const now   = Date.now();
+      const fps   = Math.round(30000 / (now - lastFpsTime));
+      lastFpsTime = now;
+      document.getElementById('fpsVal').textContent    = fps;
+      document.getElementById('trackCount').textContent = persons.length;
+      document.getElementById('detections').textContent = persons.length + Math.floor(Math.random()*2);
+      simGpu = Math.min(95, Math.max(40, simGpu + (Math.random()-0.5)*8));
+      document.getElementById('gpuVal').textContent    = Math.round(simGpu) + '%';
+    }
+
+    render();
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// ── Entry trigger ────────────────────────────────────────────────
+function triggerEntry(person) {
+  const now = Date.now();
+  if (now - lastEntryTime < 3000) return; // 3s demo cooldown
+  lastEntryTime = now;
+
+  entryCount++;
+  document.getElementById('entryCount').textContent = entryCount;
+
+  const t = new Date().toTimeString().slice(0,8);
+  document.getElementById('lastEntry').textContent = t;
+
+  // Flash
+  const flash = document.getElementById('alertFlash');
+  flash.classList.remove('show');
+  void flash.offsetWidth;
+  flash.classList.add('show');
+
+  // Notification
+  const notif = document.getElementById('entryNotif');
+  notif.textContent = `🚪 ENTRY LOGGED — JOHN DOE — ${t}`;
+  notif.classList.add('show');
+  setTimeout(() => notif.classList.remove('show'), 3000);
+
+  addLog('entry', t, `ENTRY CONFIRMED: John Doe (EMP-001) · Track #${person.id}`);
+  addLog('detect', t, `Face confidence: ${Math.round(Math.min(1, person.faceConf + person.trackFrames * 0.003) * 100)}% ✓`);
+}
+
+// ── Log management ────────────────────────────────────────────────
+function addLog(type, time, msg) {
+  const list = document.getElementById('logList');
+  const div  = document.createElement('div');
+  div.className = 'log-entry';
+  div.innerHTML = `<span class="log-time">${time}</span><span class="log-msg ${type}">${msg}</span>`;
+  list.prepend(div);
+
+  logEvents.unshift({ type, time, msg });
+  if (logEvents.length > 50) {
+    logEvents.pop();
+    list.lastChild?.remove();
+  }
+
+  document.getElementById('logCount').textContent = logEvents.length + ' EVENTS';
+}
+
+// ── Controls ─────────────────────────────────────────────────────
+function spawnTarget() {
+  // Remove existing target if any
+  persons = persons.filter(p => !p.isTarget);
+  const x = W * 0.3 + Math.random() * W * 0.4;
+  persons.push(new Person(x, -20, true));
+  addLog('detect', new Date().toTimeString().slice(0,8), 'Target employee detected at entrance');
+}
+
+function spawnRandom() {
+  if (persons.length < 12) {
+    const x = W * 0.1 + Math.random() * W * 0.8;
+    persons.push(new Person(x, -20, false));
+    addLog('system', new Date().toTimeString().slice(0,8), `New person detected: Track #${persons[persons.length-1].id}`);
+  }
+}
+
+function clearAll() {
+  persons = [];
+  addLog('warn', new Date().toTimeString().slice(0,8), 'Scene cleared by operator');
+}
+
+function togglePause() {
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶ RESUME' : '⏸ PAUSE';
+}
+
+// Click canvas to spawn
+canvas.addEventListener('click', e => {
+  const rect = canvas.getBoundingClientRect();
+  const sx   = (e.clientX - rect.left) * (W / rect.width);
+  const sy   = (e.clientY - rect.top)  * (H / rect.height);
+  persons.push(new Person(sx, sy - 60, false));
+});
+
+// Clock
+setInterval(() => {
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0,8);
+}, 1000);
+
+// Initial log entries
+setTimeout(() => addLog('system', new Date().toTimeString().slice(0,8), 'Monitoring service started'), 200);
+setTimeout(() => addLog('detect', new Date().toTimeString().slice(0,8), 'YOLOv8 model loaded (GPU CUDA)'), 600);
+setTimeout(() => addLog('detect', new Date().toTimeString().slice(0,8), 'InsightFace buffalo_l model ready'), 1000);
+setTimeout(() => addLog('system', new Date().toTimeString().slice(0,8), 'RTSP stream connected @ 25fps'), 1400);
+setTimeout(() => addLog('system', new Date().toTimeString().slice(0,8), 'Target enrollment loaded: 8 embeddings'), 1800);
+setTimeout(() => addLog('system', new Date().toTimeString().slice(0,8), '⬤ Surveillance active — monitoring entrance'), 2200);
+
+// Auto-spawn demo persons
+setTimeout(() => spawnRandom(), 2500);
+setTimeout(() => spawnRandom(), 3500);
+setTimeout(() => { spawnTarget(); addLog('detect', new Date().toTimeString().slice(0,8), '★ JOHN DOE identified — tracking initiated'); }, 4500);
+setTimeout(() => spawnRandom(), 5500);
+
+// Start loop
+loop();
+</script>
+</body>
+</html>
